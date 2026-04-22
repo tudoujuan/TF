@@ -1,0 +1,2312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D多人生存对抗 - 屠夫与幸存者</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 1200px;
+            height: 700px;
+            background: #0a0a0f;
+            border-radius: 12px;
+            box-shadow: 0 0 40px rgba(100, 200, 255, 0.2),
+                        inset 0 0 60px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* 菜单界面 */
+        .menu-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(26, 26, 46, 0.95) 0%, rgba(15, 52, 96, 0.95) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        .menu-title {
+            font-size: 48px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 20px #ff6b6b, 0 0 40px #ff6b6b;
+            margin-bottom: 20px;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { text-shadow: 0 0 20px #ff6b6b, 0 0 40px #ff6b6b; }
+            to { text-shadow: 0 0 30px #4ecdc4, 0 0 60px #4ecdc4; }
+        }
+        
+        .menu-subtitle {
+            font-size: 18px;
+            color: #aaa;
+            margin-bottom: 40px;
+        }
+        
+        .role-selection {
+            display: flex;
+            gap: 40px;
+            margin-bottom: 40px;
+        }
+        
+        .role-card {
+            width: 200px;
+            height: 280px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 3px solid #444;
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .role-card:hover {
+            transform: translateY(-10px);
+            border-color: #4ecdc4;
+            box-shadow: 0 10px 30px rgba(78, 205, 196, 0.3);
+        }
+        
+        .role-card.selected {
+            border-color: #ff6b6b;
+            box-shadow: 0 0 30px rgba(255, 107, 107, 0.5);
+            transform: scale(1.05);
+        }
+        
+        .role-icon {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 50px;
+        }
+        
+        .butcher-icon {
+            background: linear-gradient(135deg, #ff6b6b, #c92a2a);
+        }
+        
+        .survivor-icon {
+            background: linear-gradient(135deg, #4ecdc4, #26a69a);
+        }
+        
+        .role-name {
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 10px;
+        }
+        
+        .role-desc {
+            font-size: 14px;
+            color: #aaa;
+            text-align: center;
+            line-height: 1.5;
+        }
+        
+        .start-btn {
+            padding: 16px 60px;
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+            background: linear-gradient(135deg, #ff6b6b, #c92a2a);
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 20px rgba(255, 107, 107, 0.4);
+        }
+        
+        .start-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 30px rgba(255, 107, 107, 0.6);
+        }
+        
+        /* 游戏UI */
+        .game-ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+        
+        .top-bar {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        
+        .player-info {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 25px;
+            border-radius: 12px;
+            border: 2px solid #444;
+        }
+        
+        .player-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 8px;
+        }
+        
+        .health-bar {
+            width: 200px;
+            height: 20px;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 5px;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff6b6b, #4ecdc4);
+            border-radius: 10px;
+            transition: width 0.3s ease;
+        }
+        
+        .health-text {
+            font-size: 12px;
+            color: #aaa;
+        }
+        
+        .objective {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 25px;
+            border-radius: 12px;
+            border: 2px solid #444;
+            text-align: right;
+        }
+        
+        .objective-title {
+            font-size: 14px;
+            color: #aaa;
+            margin-bottom: 5px;
+        }
+        
+        .objective-progress {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4ecdc4;
+        }
+        
+        .skill-bar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+        
+        .skill-slot {
+            width: 70px;
+            height: 70px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 3px solid #555;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .skill-slot:hover {
+            border-color: #4ecdc4;
+            transform: scale(1.1);
+        }
+        
+        .skill-slot.on-cooldown {
+            opacity: 0.5;
+        }
+        
+        .skill-icon {
+            font-size: 30px;
+        }
+        
+        .skill-key {
+            position: absolute;
+            bottom: 3px;
+            font-size: 12px;
+            color: #aaa;
+        }
+        
+        .cooldown-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+        }
+        
+        .minimap {
+            position: absolute;
+            top: 80px;
+            right: 10px;
+            width: 180px;
+            height: 180px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #444;
+            border-radius: 8px;
+            pointer-events: auto;
+        }
+        
+        .minimap-canvas {
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* 结束界面 */
+        .end-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+        
+        .end-title {
+            font-size: 56px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 0 0 30px currentColor;
+        }
+        
+        .end-title.victory {
+            color: #4ecdc4;
+        }
+        
+        .end-title.defeat {
+            color: #ff6b6b;
+        }
+        
+        .end-stats {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px 50px;
+            border-radius: 16px;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 50px;
+            margin-bottom: 15px;
+        }
+        
+        .stat-label {
+            font-size: 16px;
+            color: #aaa;
+        }
+        
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+        }
+        
+        .restart-btn {
+            padding: 16px 50px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            background: linear-gradient(135deg, #4ecdc4, #26a69a);
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .restart-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 30px rgba(78, 205, 196, 0.6);
+        }
+        
+        /* 提示信息 */
+        .hint {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 12px 30px;
+            border-radius: 25px;
+            color: #fff;
+            font-size: 14px;
+            border: 1px solid #444;
+            transition: opacity 0.3s ease;
+        }
+        
+        .hint.hidden {
+            opacity: 0;
+        }
+        
+        /* 动画效果 */
+        .damage-flash {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 0, 0, 0.3);
+            pointer-events: none;
+            opacity: 0;
+            z-index: 60;
+        }
+        
+        .damage-flash.active {
+            animation: damageFlash 0.3s ease;
+        }
+        
+        @keyframes damageFlash {
+            0%, 100% { opacity: 0; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- 菜单界面 -->
+        <div id="menuScreen" class="menu-screen">
+            <h1 class="menu-title">🩸 屠夫与幸存者 🎒</h1>
+            <p class="menu-subtitle">2D多人生存对抗游戏</p>
+            
+            <div class="role-selection">
+                <div id="butcherCard" class="role-card selected" onclick="selectRole('butcher')">
+                    <div class="role-icon butcher-icon">🔪</div>
+                    <div class="role-name">屠夫</div>
+                    <div class="role-desc">WASD移动 | 鼠标点击攻击<br>目标：淘汰所有幸存者</div>
+                </div>
+                
+                <div id="survivorCard" class="role-card" onclick="selectRole('survivor')">
+                    <div class="role-icon survivor-icon">🏃</div>
+                    <div class="role-name">幸存者</div>
+                    <div class="role-desc">WASD移动 | 收集道具<br>目标：修理发电机并逃脱</div>
+                </div>
+            </div>
+            
+            <button id="startBtn" class="start-btn" onclick="startGame()">开始游戏</button>
+        </div>
+        
+        <!-- 游戏UI -->
+        <div id="gameUI" class="game-ui" style="display: none;">
+            <div class="top-bar">
+                <div class="player-info">
+                    <div id="playerName" class="player-name">屠夫</div>
+                    <div class="health-bar">
+                        <div id="healthFill" class="health-fill" style="width: 100%;"></div>
+                    </div>
+                    <div id="healthText" class="health-text">生命值: 100/100</div>
+                </div>
+                
+                <div class="objective">
+                    <div class="objective-title">目标</div>
+                    <div id="objectiveProgress" class="objective-progress">淘汰幸存者: 0/3</div>
+                </div>
+            </div>
+            
+            <div class="minimap">
+                <canvas id="minimapCanvas" class="minimap-canvas"></canvas>
+            </div>
+            
+            <div id="skillBar" class="skill-bar">
+                <div id="skill1" class="skill-slot" onclick="useSkill(1)">
+                    <div class="skill-icon">⚡</div>
+                    <div class="skill-key">Q</div>
+                    <div id="skill1Cooldown" class="cooldown-overlay" style="display: none;"></div>
+                </div>
+                <div id="skill2" class="skill-slot" onclick="useSkill(2)">
+                    <div class="skill-icon">💥</div>
+                    <div class="skill-key">E</div>
+                    <div id="skill2Cooldown" class="cooldown-overlay" style="display: none;"></div>
+                </div>
+            </div>
+            
+            <div id="hint" class="hint">WASD移动 | 鼠标点击攻击</div>
+        </div>
+        
+        <!-- 伤害闪烁效果 -->
+        <div id="damageFlash" class="damage-flash"></div>
+        
+        <!-- 结束界面 -->
+        <div id="endScreen" class="end-screen" style="display: none;">
+            <div id="endTitle" class="end-title victory">游戏结束</div>
+            <div id="endStats" class="end-stats">
+                <div class="stat-row">
+                    <div>
+                        <div class="stat-label">存活时间</div>
+                        <div id="statTime" class="stat-value">00:00</div>
+                    </div>
+                    <div>
+                        <div class="stat-label">击杀数</div>
+                        <div id="statKills" class="stat-value">0</div>
+                    </div>
+                    <div>
+                        <div class="stat-label">收集道具</div>
+                        <div id="statItems" class="stat-value">0</div>
+                    </div>
+                </div>
+            </div>
+            <button class="restart-btn" onclick="restartGame()">再来一局</button>
+        </div>
+    </div>
+
+    <script>
+        // 游戏常量
+        const TILE_SIZE = 50;
+        const MAP_WIDTH = 40;
+        const MAP_HEIGHT = 25;
+        const PLAYER_SIZE = 40;
+        const BUTCHER_SPEED = 3.5;
+        const SURVIVOR_SPEED = 4;
+        const ATTACK_RANGE = 80;
+        const ATTACK_COOLDOWN = 1000;
+        
+        // 游戏状态
+        let gameState = 'menu'; // menu, playing, ended
+        let selectedRole = 'butcher';
+        let canvas, ctx, minimapCanvas, minimapCtx;
+        let lastTime = 0;
+        let gameTime = 0;
+        
+        // 玩家和AI
+        let localPlayer = null;
+        let aiPlayers = [];
+        let entities = [];
+        let projectiles = [];
+        let particles = [];
+        
+        // 输入状态
+        const keys = {};
+        let mouseX = 0, mouseY = 0;
+        let mouseDown = false;
+        
+        // 地图数据
+        let mapData = [];
+        let generators = [];
+        let exitGates = [];
+        let items = [];
+        let obstacles = [];
+        
+        // 游戏统计
+        let stats = {
+            kills: 0,
+            itemsCollected: 0,
+            generatorsRepaired: 0
+        };
+        
+        // 技能冷却
+        let skillCooldowns = [0, 0];
+        
+        // 摄像机
+        let camera = { x: 0, y: 0 };
+        
+        // 初始化
+        function init() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            minimapCanvas = document.getElementById('minimapCanvas');
+            minimapCtx = minimapCanvas.getContext('2d');
+            
+            canvas.width = 1200;
+            canvas.height = 700;
+            minimapCanvas.width = 180;
+            minimapCanvas.height = 180;
+            
+            // 事件监听
+            window.addEventListener('keydown', (e) => {
+                keys[e.key.toLowerCase()] = true;
+                if (gameState === 'playing') {
+                    if (e.key.toLowerCase() === 'q') useSkill(1);
+                    if (e.key.toLowerCase() === 'e') useSkill(2);
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                keys[e.key.toLowerCase()] = false;
+            });
+            
+            canvas.addEventListener('mousemove', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                mouseX = e.clientX - rect.left;
+                mouseY = e.clientY - rect.top;
+            });
+            
+            canvas.addEventListener('mousedown', (e) => {
+                if (gameState === 'playing') {
+                    mouseDown = true;
+                    handleMouseClick();
+                }
+            });
+            
+            canvas.addEventListener('mouseup', () => {
+                mouseDown = false;
+            });
+            
+            // 生成地图
+            generateMap();
+        }
+        
+        // 选择角色
+        function selectRole(role) {
+            selectedRole = role;
+            document.getElementById('butcherCard').classList.toggle('selected', role === 'butcher');
+            document.getElementById('survivorCard').classList.toggle('selected', role === 'survivor');
+        }
+        
+        // 开始游戏
+        function startGame() {
+            gameState = 'playing';
+            gameTime = 0;
+            stats = { kills: 0, itemsCollected: 0, generatorsRepaired: 0 };
+            skillCooldowns = [0, 0];
+            
+            // 隐藏菜单
+            document.getElementById('menuScreen').style.display = 'none';
+            document.getElementById('gameUI').style.display = 'block';
+            document.getElementById('endScreen').style.display = 'none';
+            
+            // 创建玩家
+            createPlayers();
+            
+            // 更新UI
+            updateUI();
+            
+            // 开始游戏循环
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 创建玩家和AI
+        function createPlayers() {
+            entities = [];
+            projectiles = [];
+            particles = [];
+            
+            // 创建本地玩家
+            const spawnPoint = getRandomSpawnPoint();
+            localPlayer = {
+                id: 'player',
+                type: selectedRole,
+                x: spawnPoint.x,
+                y: spawnPoint.y,
+                width: PLAYER_SIZE,
+                height: PLAYER_SIZE,
+                health: selectedRole === 'butcher' ? 150 : 100,
+                maxHealth: selectedRole === 'butcher' ? 150 : 100,
+                speed: selectedRole === 'butcher' ? BUTCHER_SPEED : SURVIVOR_SPEED,
+                direction: 0,
+                lastAttack: 0,
+                skills: selectedRole === 'butcher' ? 
+                    [
+                        { name: '冲锋', cooldown: 5000, icon: '⚡' },
+                        { name: '地裂斩', cooldown: 8000, icon: '💥' }
+                    ] : 
+                    [
+                        { name: '闪光弹', cooldown: 6000, icon: '💫' },
+                        { name: '加速', cooldown: 10000, icon: '🚀' }
+                    ],
+                inventory: [],
+                isAI: false,
+                stunTime: 0,
+                speedBoost: 0
+            };
+            
+            entities.push(localPlayer);
+            
+            // 创建AI玩家
+            createAIPlayers();
+        }
+        
+        // 创建AI玩家
+        function createAIPlayers() {
+            aiPlayers = [];
+            
+            if (selectedRole === 'butcher') {
+                // 玩家是屠夫，创建3个幸存者AI
+                for (let i = 0; i < 3; i++) {
+                    const spawnPoint = getRandomSpawnPoint();
+                    const ai = {
+                        id: `ai_survivor_${i}`,
+                        type: 'survivor',
+                        x: spawnPoint.x,
+                        y: spawnPoint.y,
+                        width: PLAYER_SIZE,
+                        height: PLAYER_SIZE,
+                        health: 100,
+                        maxHealth: 100,
+                        speed: SURVIVOR_SPEED,
+                        direction: Math.random() * Math.PI * 2,
+                        lastAttack: 0,
+                        skills: [],
+                        inventory: [],
+                        isAI: true,
+                        aiState: 'wander',
+                        aiTimer: 0,
+                        aiTarget: null,
+                        stunTime: 0,
+                        speedBoost: 0
+                    };
+                    aiPlayers.push(ai);
+                    entities.push(ai);
+                }
+            } else {
+                // 玩家是幸存者，创建1个屠夫AI
+                const spawnPoint = getRandomSpawnPoint();
+                const butcher = {
+                    id: 'ai_butcher',
+                    type: 'butcher',
+                    x: spawnPoint.x,
+                    y: spawnPoint.y,
+                    width: PLAYER_SIZE,
+                    height: PLAYER_SIZE,
+                    health: 150,
+                    maxHealth: 150,
+                    speed: BUTCHER_SPEED,
+                    direction: 0,
+                    lastAttack: 0,
+                    skills: [
+                        { name: '冲锋', cooldown: 5000, icon: '⚡' },
+                        { name: '地裂斩', cooldown: 8000, icon: '💥' }
+                    ],
+                    inventory: [],
+                    isAI: true,
+                    aiState: 'patrol',
+                    aiTimer: 0,
+                    aiTarget: null,
+                    stunTime: 0,
+                    speedBoost: 0
+                };
+                aiPlayers.push(butcher);
+                entities.push(butcher);
+                
+                // 创建2个幸存者队友AI
+                for (let i = 0; i < 2; i++) {
+                    const spawnPoint2 = getRandomSpawnPoint();
+                    const ai = {
+                        id: `ai_survivor_${i}`,
+                        type: 'survivor',
+                        x: spawnPoint2.x,
+                        y: spawnPoint2.y,
+                        width: PLAYER_SIZE,
+                        height: PLAYER_SIZE,
+                        health: 100,
+                        maxHealth: 100,
+                        speed: SURVIVOR_SPEED,
+                        direction: Math.random() * Math.PI * 2,
+                        lastAttack: 0,
+                        skills: [],
+                        inventory: [],
+                        isAI: true,
+                        aiState: 'wander',
+                        aiTimer: 0,
+                        aiTarget: null,
+                        stunTime: 0,
+                        speedBoost: 0
+                    };
+                    aiPlayers.push(ai);
+                    entities.push(ai);
+                }
+            }
+        }
+        
+        // 获取随机生成点
+        function getRandomSpawnPoint() {
+            let x, y;
+            do {
+                x = Math.random() * (MAP_WIDTH - 4) * TILE_SIZE + 2 * TILE_SIZE;
+                y = Math.random() * (MAP_HEIGHT - 4) * TILE_SIZE + 2 * TILE_SIZE;
+            } while (isCollidingWithObstacles(x, y, PLAYER_SIZE, PLAYER_SIZE));
+            
+            return { x, y };
+        }
+        
+        // 生成地图
+        function generateMap() {
+            mapData = [];
+            generators = [];
+            exitGates = [];
+            items = [];
+            obstacles = [];
+            
+            // 初始化地图
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                mapData[y] = [];
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    mapData[y][x] = 0; // 0 = 空地
+                }
+            }
+            
+            // 添加边界墙
+            for (let x = 0; x < MAP_WIDTH; x++) {
+                mapData[0][x] = 1;
+                mapData[MAP_HEIGHT - 1][x] = 1;
+            }
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                mapData[y][0] = 1;
+                mapData[y][MAP_WIDTH - 1] = 1;
+            }
+            
+            // 添加随机障碍物
+            for (let i = 0; i < 30; i++) {
+                const size = Math.floor(Math.random() * 3) + 2;
+                const x = Math.floor(Math.random() * (MAP_WIDTH - size - 4)) + 2;
+                const y = Math.floor(Math.random() * (MAP_HEIGHT - size - 4)) + 2;
+                
+                for (let dy = 0; dy < size; dy++) {
+                    for (let dx = 0; dx < size; dx++) {
+                        if (y + dy < MAP_HEIGHT - 1 && x + dx < MAP_WIDTH - 1) {
+                            mapData[y + dy][x + dx] = 2; // 2 = 障碍物
+                        }
+                    }
+                }
+            }
+            
+            // 收集障碍物列表
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    if (mapData[y][x] === 1 || mapData[y][x] === 2) {
+                        obstacles.push({
+                            x: x * TILE_SIZE,
+                            y: y * TILE_SIZE,
+                            width: TILE_SIZE,
+                            height: TILE_SIZE,
+                            type: mapData[y][x]
+                        });
+                    }
+                }
+            }
+            
+            // 添加发电机
+            for (let i = 0; i < 5; i++) {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 100) {
+                    const x = Math.floor(Math.random() * (MAP_WIDTH - 6)) + 3;
+                    const y = Math.floor(Math.random() * (MAP_HEIGHT - 6)) + 3;
+                    
+                    if (mapData[y][x] === 0 && !isGeneratorNearby(x * TILE_SIZE, y * TILE_SIZE)) {
+                        generators.push({
+                            x: x * TILE_SIZE,
+                            y: y * TILE_SIZE,
+                            width: TILE_SIZE * 1.5,
+                            height: TILE_SIZE * 1.5,
+                            progress: 0,
+                            maxProgress: 100,
+                            repaired: false,
+                            repairingEntity: null
+                        });
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            }
+            
+            // 添加出口门
+            const gatePositions = [
+                { x: 2, y: Math.floor(MAP_HEIGHT / 2) },
+                { x: MAP_WIDTH - 3, y: Math.floor(MAP_HEIGHT / 2) }
+            ];
+            
+            gatePositions.forEach((pos, i) => {
+                exitGates.push({
+                    x: pos.x * TILE_SIZE,
+                    y: pos.y * TILE_SIZE,
+                    width: TILE_SIZE,
+                    height: TILE_SIZE * 2,
+                    open: false,
+                    id: i
+                });
+            });
+            
+            // 添加道具
+            spawnItems();
+        }
+        
+        // 生成道具
+        function spawnItems() {
+            items = [];
+            const itemTypes = [
+                { type: 'medkit', icon: '💊', effect: 'heal' },
+                { type: 'toolbox', icon: '🔧', effect: 'repair' },
+                { type: 'flashlight', icon: '🔦', effect: 'blind' },
+                { type: 'map', icon: '🗺️', effect: 'reveal' }
+            ];
+            
+            for (let i = 0; i < 12; i++) {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 50) {
+                    const x = Math.random() * (MAP_WIDTH - 4) * TILE_SIZE + 2 * TILE_SIZE;
+                    const y = Math.random() * (MAP_HEIGHT - 4) * TILE_SIZE + 2 * TILE_SIZE;
+                    
+                    if (!isCollidingWithObstacles(x, y, 30, 30)) {
+                        const itemType = itemTypes[Math.floor(Math.random() * itemTypes.length)];
+                        items.push({
+                            x: x,
+                            y: y,
+                            width: 30,
+                            height: 30,
+                            ...itemType,
+                            pickedUp: false
+                        });
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            }
+        }
+        
+        // 检查附近是否有发电机
+        function isGeneratorNearby(x, y) {
+            const minDist = 3 * TILE_SIZE;
+            for (const gen of generators) {
+                const dist = Math.hypot(x - gen.x, y - gen.y);
+                if (dist < minDist) return true;
+            }
+            return false;
+        }
+        
+        // 检查与障碍物碰撞
+        function isCollidingWithObstacles(x, y, width, height) {
+            const left = x;
+            const right = x + width;
+            const top = y;
+            const bottom = y + height;
+            
+            // 检查地图边界
+            if (left < 0 || right > MAP_WIDTH * TILE_SIZE || 
+                top < 0 || bottom > MAP_HEIGHT * TILE_SIZE) {
+                return true;
+            }
+            
+            // 检查障碍物
+            for (const obs of obstacles) {
+                if (rectCollision(left, top, width, height, 
+                                   obs.x, obs.y, obs.width, obs.height)) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+        
+        // 矩形碰撞检测
+        function rectCollision(x1, y1, w1, h1, x2, y2, w2, h2) {
+            return x1 < x2 + w2 && x1 + w1 > x2 && 
+                   y1 < y2 + h2 && y1 + h1 > y2;
+        }
+        
+        // 处理鼠标点击
+        function handleMouseClick() {
+            if (gameState !== 'playing' || !localPlayer) return;
+            
+            const now = performance.now();
+            
+            if (localPlayer.type === 'butcher') {
+                // 屠夫攻击
+                if (now - localPlayer.lastAttack > ATTACK_COOLDOWN) {
+                    performAttack(localPlayer);
+                    localPlayer.lastAttack = now;
+                }
+            } else {
+                // 幸存者点击交互
+                const worldX = mouseX + camera.x;
+                const worldY = mouseY + camera.y;
+                
+                // 检查是否点击了发电机
+                for (const gen of generators) {
+                    const dist = Math.hypot(worldX - (gen.x + gen.width/2), 
+                                           worldY - (gen.y + gen.height/2));
+                    if (dist < 100 && !gen.repaired) {
+                        // 开始修理
+                        gen.repairingEntity = localPlayer;
+                        showHint('正在修理发电机...');
+                        break;
+                    }
+                }
+            }
+        }
+        
+        // 执行攻击
+        function performAttack(attacker) {
+            // 计算攻击方向
+            const worldMouseX = mouseX + camera.x;
+            const worldMouseY = mouseY + camera.y;
+            const dx = worldMouseX - (attacker.x + attacker.width/2);
+            const dy = worldMouseY - (attacker.y + attacker.height/2);
+            const angle = Math.atan2(dy, dx);
+            
+            attacker.direction = angle;
+            
+            // 创建攻击粒子效果
+            createAttackParticles(
+                attacker.x + attacker.width/2 + Math.cos(angle) * 30,
+                attacker.y + attacker.height/2 + Math.sin(angle) * 30,
+                angle
+            );
+            
+            // 检查攻击范围内的敌人
+            const enemies = entities.filter(e => 
+                e.type !== attacker.type && e.health > 0
+            );
+            
+            for (const enemy of enemies) {
+                const dist = Math.hypot(
+                    (enemy.x + enemy.width/2) - (attacker.x + attacker.width/2),
+                    (enemy.y + enemy.height/2) - (attacker.y + attacker.height/2)
+                );
+                
+                if (dist < ATTACK_RANGE) {
+                    // 检查方向
+                    const toEnemy = Math.atan2(
+                        (enemy.y + enemy.height/2) - (attacker.y + attacker.height/2),
+                        (enemy.x + enemy.width/2) - (attacker.x + attacker.width/2)
+                    );
+                    const angleDiff = Math.abs(toEnemy - angle);
+                    
+                    if (angleDiff < Math.PI / 2 || angleDiff > Math.PI * 1.5) {
+                        // 命中
+                        dealDamage(enemy, 25);
+                        
+                        // 击退效果
+                        const knockbackDist = 40;
+                        const newX = enemy.x + Math.cos(toEnemy) * knockbackDist;
+                        const newY = enemy.y + Math.sin(toEnemy) * knockbackDist;
+                        
+                        if (!isCollidingWithObstacles(newX, newY, enemy.width, enemy.height)) {
+                            enemy.x = newX;
+                            enemy.y = newY;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 造成伤害
+        function dealDamage(entity, damage) {
+            entity.health -= damage;
+            
+            // 显示伤害粒子
+            createDamageParticles(entity.x + entity.width/2, entity.y + entity.height/2, damage);
+            
+            // 如果是本地玩家受伤，显示闪烁效果
+            if (entity === localPlayer) {
+                const flash = document.getElementById('damageFlash');
+                flash.classList.remove('active');
+                void flash.offsetWidth; // 触发重排
+                flash.classList.add('active');
+            }
+            
+            // 检查死亡
+            if (entity.health <= 0) {
+                entity.health = 0;
+                handleDeath(entity);
+            }
+            
+            updateUI();
+        }
+        
+        // 处理死亡
+        function handleDeath(entity) {
+            if (entity === localPlayer) {
+                // 本地玩家死亡，游戏结束
+                endGame(false);
+            } else {
+                // AI死亡
+                const index = entities.indexOf(entity);
+                if (index > -1) {
+                    entities.splice(index, 1);
+                }
+                const aiIndex = aiPlayers.indexOf(entity);
+                if (aiIndex > -1) {
+                    aiPlayers.splice(aiIndex, 1);
+                }
+                
+                if (localPlayer.type === 'butcher') {
+                    stats.kills++;
+                    updateUI();
+                    
+                    // 检查是否所有幸存者都被淘汰
+                    const survivorsLeft = entities.filter(e => e.type === 'survivor').length;
+                    if (survivorsLeft === 0) {
+                        endGame(true);
+                    }
+                }
+            }
+        }
+        
+        // 使用技能
+        function useSkill(skillNum) {
+            if (gameState !== 'playing' || !localPlayer) return;
+            
+            const skillIndex = skillNum - 1;
+            const now = performance.now();
+            const skill = localPlayer.skills[skillIndex];
+            
+            if (!skill) return;
+            
+            // 检查冷却
+            if (now - skillCooldowns[skillIndex] < skill.cooldown) {
+                return;
+            }
+            
+            skillCooldowns[skillIndex] = now;
+            
+            // 执行技能效果
+            if (localPlayer.type === 'butcher') {
+                if (skillNum === 1) {
+                    // 冲锋
+                    performCharge();
+                } else if (skillNum === 2) {
+                    // 地裂斩
+                    performGroundSlam();
+                }
+            } else {
+                if (skillNum === 1) {
+                    // 闪光弹
+                    performFlashbang();
+                } else if (skillNum === 2) {
+                    // 加速
+                    localPlayer.speedBoost = 5000; // 5秒加速
+                    localPlayer.speed = SURVIVOR_SPEED * 1.8;
+                    showHint('加速启动！');
+                }
+            }
+            
+            updateSkillUI();
+        }
+        
+        // 屠夫技能：冲锋
+        function performCharge() {
+            const worldMouseX = mouseX + camera.x;
+            const worldMouseY = mouseY + camera.y;
+            const dx = worldMouseX - (localPlayer.x + localPlayer.width/2);
+            const dy = worldMouseY - (localPlayer.y + localPlayer.height/2);
+            const angle = Math.atan2(dy, dx);
+            
+            // 快速移动
+            const chargeDistance = 200;
+            const steps = 20;
+            
+            for (let i = 0; i < steps; i++) {
+                setTimeout(() => {
+                    const newX = localPlayer.x + Math.cos(angle) * (chargeDistance / steps);
+                    const newY = localPlayer.y + Math.sin(angle) * (chargeDistance / steps);
+                    
+                    if (!isCollidingWithObstacles(newX, newY, localPlayer.width, localPlayer.height)) {
+                        localPlayer.x = newX;
+                        localPlayer.y = newY;
+                        
+                        // 检查冲锋路径上的敌人
+                        checkChargeCollision();
+                    }
+                    
+                    // 冲锋粒子
+                    createChargeParticles(localPlayer.x + localPlayer.width/2, localPlayer.y + localPlayer.height/2);
+                }, i * 20);
+            }
+            
+            showHint('冲锋！');
+        }
+        
+        // 检查冲锋碰撞
+        function checkChargeCollision() {
+            const enemies = entities.filter(e => 
+                e.type !== localPlayer.type && e.health > 0
+            );
+            
+            for (const enemy of enemies) {
+                if (rectCollision(
+                    localPlayer.x, localPlayer.y, localPlayer.width, localPlayer.height,
+                    enemy.x, enemy.y, enemy.width, enemy.height
+                )) {
+                    dealDamage(enemy, 35);
+                    break;
+                }
+            }
+        }
+        
+        // 屠夫技能：地裂斩
+        function performGroundSlam() {
+            const centerX = localPlayer.x + localPlayer.width/2;
+            const centerY = localPlayer.y + localPlayer.height/2;
+            const range = 150;
+            
+            // 创建地裂效果
+            createGroundSlamParticles(centerX, centerY);
+            
+            // 对范围内所有敌人造成伤害和眩晕
+            const enemies = entities.filter(e => 
+                e.type !== localPlayer.type && e.health > 0
+            );
+            
+            for (const enemy of enemies) {
+                const dist = Math.hypot(
+                    (enemy.x + enemy.width/2) - centerX,
+                    (enemy.y + enemy.height/2) - centerY
+                );
+                
+                if (dist < range) {
+                    dealDamage(enemy, 40);
+                    enemy.stunTime = 2000; // 2秒眩晕
+                }
+            }
+            
+            showHint('地裂斩！');
+        }
+        
+        // 幸存者技能：闪光弹
+        function performFlashbang() {
+            const centerX = localPlayer.x + localPlayer.width/2;
+            const centerY = localPlayer.y + localPlayer.height/2;
+            const range = 180;
+            
+            // 创建闪光效果
+            createFlashbangParticles(centerX, centerY);
+            
+            // 眩晕范围内的屠夫
+            const butchers = entities.filter(e => e.type === 'butcher' && e.health > 0);
+            
+            for (const butcher of butchers) {
+                const dist = Math.hypot(
+                    (butcher.x + butcher.width/2) - centerX,
+                    (butcher.y + butcher.height/2) - centerY
+                );
+                
+                if (dist < range) {
+                    butcher.stunTime = 3000; // 3秒眩晕
+                }
+            }
+            
+            showHint('闪光弹！屠夫被眩晕了！');
+        }
+        
+        // 创建攻击粒子
+        function createAttackParticles(x, y, angle) {
+            for (let i = 0; i < 8; i++) {
+                const spread = (Math.random() - 0.5) * 0.8;
+                const speed = 3 + Math.random() * 5;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle + spread) * speed,
+                    vy: Math.sin(angle + spread) * speed,
+                    life: 0.3 + Math.random() * 0.3,
+                    maxLife: 0.3 + Math.random() * 0.3,
+                    size: 4 + Math.random() * 6,
+                    color: localPlayer.type === 'butcher' ? '#ff4444' : '#44ff44'
+                });
+            }
+        }
+        
+        // 创建伤害粒子
+        function createDamageParticles(x, y, damage) {
+            for (let i = 0; i < 10; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 4;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 0.5,
+                    maxLife: 0.5,
+                    size: 5 + Math.random() * 5,
+                    color: '#ff2222'
+                });
+            }
+        }
+        
+        // 创建冲锋粒子
+        function createChargeParticles(x, y) {
+            for (let i = 0; i < 3; i++) {
+                particles.push({
+                    x: x + (Math.random() - 0.5) * 30,
+                    y: y + (Math.random() - 0.5) * 30,
+                    vx: 0,
+                    vy: 0,
+                    life: 0.3,
+                    maxLife: 0.3,
+                    size: 8 + Math.random() * 8,
+                    color: '#ff6600'
+                });
+            }
+        }
+        
+        // 创建地裂斩粒子
+        function createGroundSlamParticles(x, y) {
+            for (let i = 0; i < 30; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.random() * 100;
+                const speed = 2 + Math.random() * 4;
+                particles.push({
+                    x: x + Math.cos(angle) * dist,
+                    y: y + Math.sin(angle) * dist,
+                    vx: Math.cos(angle) * speed,
+                    vy: -Math.abs(Math.sin(angle) * speed) - 3,
+                    life: 0.8,
+                    maxLife: 0.8,
+                    size: 6 + Math.random() * 10,
+                    color: Math.random() > 0.5 ? '#8B4513' : '#5c4033'
+                });
+            }
+        }
+        
+        // 创建闪光弹粒子
+        function createFlashbangParticles(x, y) {
+            for (let i = 0; i < 40; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 3 + Math.random() * 8;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 0.6,
+                    maxLife: 0.6,
+                    size: 8 + Math.random() * 12,
+                    color: '#ffff66'
+                });
+            }
+        }
+        
+        // 更新AI
+        function updateAI(dt) {
+            for (const ai of aiPlayers) {
+                if (ai.health <= 0) continue;
+                
+                // 更新眩晕状态
+                if (ai.stunTime > 0) {
+                    ai.stunTime -= dt * 1000;
+                    continue;
+                }
+                
+                // 更新加速状态
+                if (ai.speedBoost > 0) {
+                    ai.speedBoost -= dt * 1000;
+                    if (ai.speedBoost <= 0) {
+                        ai.speed = ai.type === 'butcher' ? BUTCHER_SPEED : SURVIVOR_SPEED;
+                    }
+                }
+                
+                if (ai.type === 'butcher') {
+                    updateButcherAI(ai, dt);
+                } else {
+                    updateSurvivorAI(ai, dt);
+                }
+            }
+        }
+        
+        // 更新屠夫AI
+        function updateButcherAI(ai, dt) {
+            ai.aiTimer -= dt * 1000;
+            
+            // 寻找最近的幸存者
+            let nearestSurvivor = null;
+            let nearestDist = Infinity;
+            
+            const survivors = entities.filter(e => e.type === 'survivor' && e.health > 0);
+            
+            for (const survivor of survivors) {
+                const dist = Math.hypot(
+                    (survivor.x + survivor.width/2) - (ai.x + ai.width/2),
+                    (survivor.y + survivor.height/2) - (ai.y + ai.height/2)
+                );
+                
+                if (dist < nearestDist) {
+                    nearestDist = dist;
+                    nearestSurvivor = survivor;
+                }
+            }
+            
+            if (nearestSurvivor && nearestDist < 400) {
+                // 追击
+                ai.aiState = 'chase';
+                const dx = (nearestSurvivor.x + nearestSurvivor.width/2) - (ai.x + ai.width/2);
+                const dy = (nearestSurvivor.y + nearestSurvivor.height/2) - (ai.y + ai.height/2);
+                const angle = Math.atan2(dy, dx);
+                
+                ai.direction = angle;
+                
+                const newX = ai.x + Math.cos(angle) * ai.speed;
+                const newY = ai.y + Math.sin(angle) * ai.speed;
+                
+                if (!isCollidingWithObstacles(newX, ai.y, ai.width, ai.height)) {
+                    ai.x = newX;
+                }
+                if (!isCollidingWithObstacles(ai.x, newY, ai.width, ai.height)) {
+                    ai.y = newY;
+                }
+                
+                // 攻击
+                const now = performance.now();
+                if (nearestDist < ATTACK_RANGE && now - ai.lastAttack > ATTACK_COOLDOWN) {
+                    // AI攻击
+                    const enemies = entities.filter(e => 
+                        e.type !== ai.type && e.health > 0
+                    );
+                    
+                    for (const enemy of enemies) {
+                        const dist = Math.hypot(
+                            (enemy.x + enemy.width/2) - (ai.x + ai.width/2),
+                            (enemy.y + enemy.height/2) - (ai.y + ai.height/2)
+                        );
+                        
+                        if (dist < ATTACK_RANGE) {
+                            dealDamage(enemy, 20);
+                            
+                            // 击退
+                            const toEnemy = Math.atan2(
+                                (enemy.y + enemy.height/2) - (ai.y + ai.height/2),
+                                (enemy.x + enemy.width/2) - (ai.x + ai.width/2)
+                            );
+                            const knockbackDist = 30;
+                            const newX2 = enemy.x + Math.cos(toEnemy) * knockbackDist;
+                            const newY2 = enemy.y + Math.sin(toEnemy) * knockbackDist;
+                            
+                            if (!isCollidingWithObstacles(newX2, newY2, enemy.width, enemy.height)) {
+                                enemy.x = newX2;
+                                enemy.y = newY2;
+                            }
+                        }
+                    }
+                    ai.lastAttack = now;
+                }
+            } else {
+                // 巡逻
+                ai.aiState = 'patrol';
+                
+                if (ai.aiTimer <= 0) {
+                    ai.direction = Math.random() * Math.PI * 2;
+                    ai.aiTimer = 2000 + Math.random() * 3000;
+                }
+                
+                const newX = ai.x + Math.cos(ai.direction) * ai.speed * 0.7;
+                const newY = ai.y + Math.sin(ai.direction) * ai.speed * 0.7;
+                
+                if (!isCollidingWithObstacles(newX, ai.y, ai.width, ai.height)) {
+                    ai.x = newX;
+                } else {
+                    ai.direction = Math.random() * Math.PI * 2;
+                }
+                
+                if (!isCollidingWithObstacles(ai.x, newY, ai.width, ai.height)) {
+                    ai.y = newY;
+                } else {
+                    ai.direction = Math.random() * Math.PI * 2;
+                }
+            }
+        }
+        
+        // 更新幸存者AI
+        function updateSurvivorAI(ai, dt) {
+            ai.aiTimer -= dt * 1000;
+            
+            // 检查屠夫位置
+            const butcher = entities.find(e => e.type === 'butcher' && e.health > 0);
+            let butcherDist = Infinity;
+            
+            if (butcher) {
+                butcherDist = Math.hypot(
+                    (butcher.x + butcher.width/2) - (ai.x + ai.width/2),
+                    (butcher.y + butcher.height/2) - (ai.y + ai.height/2)
+                );
+            }
+            
+            if (butcherDist < 250) {
+                // 逃离屠夫
+                ai.aiState = 'flee';
+                
+                const dx = (ai.x + ai.width/2) - (butcher.x + butcher.width/2);
+                const dy = (ai.y + ai.height/2) - (butcher.y + butcher.height/2);
+                const angle = Math.atan2(dy, dx);
+                
+                ai.direction = angle;
+                
+                const newX = ai.x + Math.cos(angle) * ai.speed * 1.3;
+                const newY = ai.y + Math.sin(angle) * ai.speed * 1.3;
+                
+                if (!isCollidingWithObstacles(newX, ai.y, ai.width, ai.height)) {
+                    ai.x = newX;
+                }
+                if (!isCollidingWithObstacles(ai.x, newY, ai.width, ai.height)) {
+                    ai.y = newY;
+                }
+            } else {
+                // 寻找目标（发电机或道具）
+                if (ai.aiTimer <= 0 || !ai.aiTarget) {
+                    // 选择目标
+                    const availableGens = generators.filter(g => !g.repaired && !g.repairingEntity);
+                    const availableItems = items.filter(i => !i.pickedUp);
+                    
+                    if (Math.random() > 0.3 && availableGens.length > 0) {
+                        // 选择最近的发电机
+                        let nearestGen = null;
+                        let nearestDist = Infinity;
+                        
+                        for (const gen of availableGens) {
+                            const dist = Math.hypot(
+                                (gen.x + gen.width/2) - (ai.x + ai.width/2),
+                                (gen.y + gen.height/2) - (ai.y + ai.height/2)
+                            );
+                            
+                            if (dist < nearestDist) {
+                                nearestDist = dist;
+                                nearestGen = gen;
+                            }
+                        }
+                        
+                        ai.aiTarget = nearestGen;
+                        ai.aiState = 'repair';
+                    } else if (availableItems.length > 0) {
+                        // 选择道具
+                        let nearestItem = null;
+                        let nearestDist = Infinity;
+                        
+                        for (const item of availableItems) {
+                            const dist = Math.hypot(
+                                item.x - ai.x,
+                                item.y - ai.y
+                            );
+                            
+                            if (dist < nearestDist) {
+                                nearestDist = dist;
+                                nearestItem = item;
+                            }
+                        }
+                        
+                        ai.aiTarget = nearestItem;
+                        ai.aiState = 'collect';
+                    } else {
+                        ai.aiState = 'wander';
+                    }
+                    
+                    ai.aiTimer = 3000 + Math.random() * 2000;
+                }
+                
+                // 执行当前状态
+                if (ai.aiState === 'repair' && ai.aiTarget) {
+                    // 移动到发电机
+                    const dx = (ai.aiTarget.x + ai.aiTarget.width/2) - (ai.x + ai.width/2);
+                    const dy = (ai.aiTarget.y + ai.aiTarget.height/2) - (ai.y + ai.height/2);
+                    const dist = Math.hypot(dx, dy);
+                    
+                    if (dist < 60) {
+                        // 开始修理
+                        if (!ai.aiTarget.repairingEntity) {
+                            ai.aiTarget.repairingEntity = ai;
+                        }
+                    } else {
+                        const angle = Math.atan2(dy, dx);
+                        ai.direction = angle;
+                        
+                        const newX = ai.x + Math.cos(angle) * ai.speed;
+                        const newY = ai.y + Math.sin(angle) * ai.speed;
+                        
+                        if (!isCollidingWithObstacles(newX, ai.y, ai.width, ai.height)) {
+                            ai.x = newX;
+                        }
+                        if (!isCollidingWithObstacles(ai.x, newY, ai.width, ai.height)) {
+                            ai.y = newY;
+                        }
+                    }
+                } else if (ai.aiState === 'collect' && ai.aiTarget && !ai.aiTarget.pickedUp) {
+                    // 移动到道具
+                    const dx = ai.aiTarget.x - ai.x;
+                    const dy = ai.aiTarget.y - ai.y;
+                    const dist = Math.hypot(dx, dy);
+                    
+                    if (dist < 40) {
+                        // 拾取道具
+                        ai.aiTarget.pickedUp = true;
+                        ai.inventory.push(ai.aiTarget);
+                        stats.itemsCollected++;
+                        ai.aiTarget = null;
+                    } else {
+                        const angle = Math.atan2(dy, dx);
+                        ai.direction = angle;
+                        
+                        const newX = ai.x + Math.cos(angle) * ai.speed;
+                        const newY = ai.y + Math.sin(angle) * ai.speed;
+                        
+                        if (!isCollidingWithObstacles(newX, ai.y, ai.width, ai.height)) {
+                            ai.x = newX;
+                        }
+                        if (!isCollidingWithObstacles(ai.x, newY, ai.width, ai.height)) {
+                            ai.y = newY;
+                        }
+                    }
+                } else {
+                    // 游荡
+                    if (ai.aiTimer <= 0) {
+                        ai.direction = Math.random() * Math.PI * 2;
+                        ai.aiTimer = 2000 + Math.random() * 2000;
+                    }
+                    
+                    const newX = ai.x + Math.cos(ai.direction) * ai.speed * 0.6;
+                    const newY = ai.y + Math.sin(ai.direction) * ai.speed * 0.6;
+                    
+                    if (!isCollidingWithObstacles(newX, ai.y, ai.width, ai.height)) {
+                        ai.x = newX;
+                    } else {
+                        ai.direction = Math.random() * Math.PI * 2;
+                    }
+                    
+                    if (!isCollidingWithObstacles(ai.x, newY, ai.width, ai.height)) {
+                        ai.y = newY;
+                    } else {
+                        ai.direction = Math.random() * Math.PI * 2;
+                    }
+                }
+            }
+        }
+        
+        // 更新发电机
+        function updateGenerators(dt) {
+            for (const gen of generators) {
+                if (gen.repaired) continue;
+                
+                if (gen.repairingEntity) {
+                    // 检查修理者是否还在附近
+                    const dist = Math.hypot(
+                        (gen.x + gen.width/2) - (gen.repairingEntity.x + gen.repairingEntity.width/2),
+                        (gen.y + gen.height/2) - (gen.repairingEntity.y + gen.repairingEntity.height/2)
+                    );
+                    
+                    if (dist < 80 && gen.repairingEntity.health > 0) {
+                        // 继续修理
+                        const repairSpeed = gen.repairingEntity.inventory.some(i => i.effect === 'repair') ? 25 : 15;
+                        gen.progress += repairSpeed * dt;
+                        
+                        // 修理粒子
+                        if (Math.random() > 0.9) {
+                            particles.push({
+                                x: gen.x + Math.random() * gen.width,
+                                y: gen.y + Math.random() * gen.height,
+                                vx: (Math.random() - 0.5) * 2,
+                                vy: -1 - Math.random() * 2,
+                                life: 0.5,
+                                maxLife: 0.5,
+                                size: 3 + Math.random() * 4,
+                                color: '#ffff44'
+                            });
+                        }
+                        
+                        if (gen.progress >= gen.maxProgress) {
+                            gen.progress = gen.maxProgress;
+                            gen.repaired = true;
+                            gen.repairingEntity = null;
+                            stats.generatorsRepaired++;
+                            
+                            // 检查是否所有发电机都修好了
+                            const repairedGens = generators.filter(g => g.repaired).length;
+                            if (repairedGens >= 3) {
+                                // 开启出口门
+                                for (const gate of exitGates) {
+                                    gate.open = true;
+                                }
+                                showHint('出口门已开启！快逃！');
+                            }
+                            
+                            updateUI();
+                        }
+                    } else {
+                        gen.repairingEntity = null;
+                    }
+                }
+            }
+        }
+        
+        // 检查幸存者逃生
+        function checkEscape() {
+            if (localPlayer.type !== 'survivor') return;
+            
+            for (const gate of exitGates) {
+                if (gate.open) {
+                    if (rectCollision(
+                        localPlayer.x, localPlayer.y, localPlayer.width, localPlayer.height,
+                        gate.x, gate.y, gate.width, gate.height
+                    )) {
+                        // 成功逃脱
+                        endGame(true);
+                        return;
+                    }
+                }
+            }
+        }
+        
+        // 检查道具拾取
+        function checkItemPickup() {
+            if (localPlayer.type !== 'survivor') return;
+            
+            for (const item of items) {
+                if (item.pickedUp) continue;
+                
+                if (rectCollision(
+                    localPlayer.x, localPlayer.y, localPlayer.width, localPlayer.height,
+                    item.x, item.y, item.width, item.height
+                )) {
+                    item.pickedUp = true;
+                    localPlayer.inventory.push(item);
+                    stats.itemsCollected++;
+                    
+                    // 应用道具效果
+                    if (item.effect === 'heal') {
+                        localPlayer.health = Math.min(localPlayer.health + 30, localPlayer.maxHealth);
+                        showHint('使用医疗包，恢复30点生命值！');
+                    } else if (item.effect === 'reveal') {
+                        showHint('获得地图！可以看到发电机位置');
+                    } else {
+                        showHint(`拾取了 ${item.icon}`);
+                    }
+                    
+                    updateUI();
+                }
+            }
+        }
+        
+        // 游戏主循环
+        function gameLoop(timestamp) {
+            if (gameState !== 'playing') return;
+            
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            gameTime += dt;
+            
+            // 更新本地玩家
+            updateLocalPlayer(dt);
+            
+            // 更新AI
+            updateAI(dt);
+            
+            // 更新发电机
+            updateGenerators(dt);
+            
+            // 更新粒子
+            updateParticles(dt);
+            
+            // 检查游戏条件
+            checkEscape();
+            checkItemPickup();
+            
+            // 更新冷却UI
+            updateSkillUI();
+            
+            // 渲染
+            render();
+            renderMinimap();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // 更新本地玩家
+        function updateLocalPlayer(dt) {
+            if (!localPlayer || localPlayer.health <= 0) return;
+            
+            // 更新眩晕状态
+            if (localPlayer.stunTime > 0) {
+                localPlayer.stunTime -= dt * 1000;
+                return;
+            }
+            
+            // 更新加速状态
+            if (localPlayer.speedBoost > 0) {
+                localPlayer.speedBoost -= dt * 1000;
+                if (localPlayer.speedBoost <= 0) {
+                    localPlayer.speed = localPlayer.type === 'butcher' ? BUTCHER_SPEED : SURVIVOR_SPEED;
+                }
+            }
+            
+            // 移动
+            let moveX = 0, moveY = 0;
+            
+            if (keys['w'] || keys['arrowup']) moveY = -1;
+            if (keys['s'] || keys['arrowdown']) moveY = 1;
+            if (keys['a'] || keys['arrowleft']) moveX = -1;
+            if (keys['d'] || keys['arrowright']) moveX = 1;
+            
+            // 归一化对角线移动
+            if (moveX !== 0 && moveY !== 0) {
+                const len = Math.sqrt(moveX * moveX + moveY * moveY);
+                moveX /= len;
+                moveY /= len;
+            }
+            
+            // 更新方向
+            if (moveX !== 0 || moveY !== 0) {
+                localPlayer.direction = Math.atan2(moveY, moveX);
+            }
+            
+            // 移动并碰撞检测
+            const newX = localPlayer.x + moveX * localPlayer.speed;
+            const newY = localPlayer.y + moveY * localPlayer.speed;
+            
+            if (!isCollidingWithObstacles(newX, localPlayer.y, localPlayer.width, localPlayer.height)) {
+                localPlayer.x = newX;
+            }
+            if (!isCollidingWithObstacles(localPlayer.x, newY, localPlayer.width, localPlayer.height)) {
+                localPlayer.y = newY;
+            }
+            
+            // 更新摄像机
+            camera.x = localPlayer.x + localPlayer.width/2 - canvas.width/2;
+            camera.y = localPlayer.y + localPlayer.height/2 - canvas.height/2;
+            
+            // 限制摄像机范围
+            camera.x = Math.max(0, Math.min(camera.x, MAP_WIDTH * TILE_SIZE - canvas.width));
+            camera.y = Math.max(0, Math.min(camera.y, MAP_HEIGHT * TILE_SIZE - canvas.height));
+        }
+        
+        // 更新粒子
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+                
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+        
+        // 渲染游戏
+        function render() {
+            if (!ctx) return;
+            
+            // 清空画布
+            ctx.fillStyle = '#1a1a2e';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+            
+            // 绘制地板
+            ctx.fillStyle = '#2a2a3e';
+            for (let y = 0; y < MAP_HEIGHT; y++) {
+                for (let x = 0; x < MAP_WIDTH; x++) {
+                    if ((x + y) % 2 === 0) {
+                        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    }
+                }
+            }
+            
+            // 绘制墙壁和障碍物
+            for (const obs of obstacles) {
+                if (obs.type === 1) {
+                    // 边界墙
+                    const gradient = ctx.createLinearGradient(obs.x, obs.y, obs.x + obs.width, obs.y + obs.height);
+                    gradient.addColorStop(0, '#4a4a5e');
+                    gradient.addColorStop(1, '#2a2a3e');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+                    
+                    // 墙边框
+                    ctx.strokeStyle = '#6a6a7e';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+                } else {
+                    // 内部障碍物
+                    ctx.fillStyle = '#5a4a3e';
+                    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+                    
+                    // 障碍物装饰
+                    ctx.fillStyle = '#7a6a5e';
+                    ctx.beginPath();
+                    ctx.arc(obs.x + obs.width/2, obs.y + obs.height/2, obs.width/4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            
+            // 绘制出口门
+            for (const gate of exitGates) {
+                if (gate.open) {
+                    // 开启状态 - 绿色发光
+                    const glow = ctx.createRadialGradient(
+                        gate.x + gate.width/2, gate.y + gate.height/2, 0,
+                        gate.x + gate.width/2, gate.y + gate.height/2, 100
+                    );
+                    glow.addColorStop(0, 'rgba(78, 205, 196, 0.3)');
+                    glow.addColorStop(1, 'rgba(78, 205, 196, 0)');
+                    ctx.fillStyle = glow;
+                    ctx.fillRect(gate.x - 50, gate.y - 50, gate.width + 100, gate.height + 100);
+                    
+                    ctx.fillStyle = '#4ecdc4';
+                } else {
+                    // 关闭状态 - 红色
+                    ctx.fillStyle = '#c92a2a';
+                }
+                
+                ctx.fillRect(gate.x, gate.y, gate.width, gate.height);
+                
+                // 门的边框
+                ctx.strokeStyle = gate.open ? '#66ffcc' : '#ff6666';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(gate.x, gate.y, gate.width, gate.height);
+                
+                // 门的图标
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(gate.open ? '🚪' : '🔒', gate.x + gate.width/2, gate.y + gate.height/2 + 8);
+            }
+            
+            // 绘制发电机
+            for (const gen of generators) {
+                // 发电机底座
+                const baseGradient = ctx.createLinearGradient(gen.x, gen.y, gen.x, gen.y + gen.height);
+                if (gen.repaired) {
+                    baseGradient.addColorStop(0, '#4ecdc4');
+                    baseGradient.addColorStop(1, '#26a69a');
+                } else {
+                    baseGradient.addColorStop(0, '#6a6a7e');
+                    baseGradient.addColorStop(1, '#4a4a5e');
+                }
+                
+                ctx.fillStyle = baseGradient;
+                ctx.fillRect(gen.x, gen.y, gen.width, gen.height);
+                
+                // 发电机边框
+                ctx.strokeStyle = gen.repaired ? '#66ffcc' : '#8a8a9e';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(gen.x, gen.y, gen.width, gen.height);
+                
+                // 进度条
+                if (!gen.repaired) {
+                    const progressWidth = (gen.progress / gen.maxProgress) * (gen.width - 10);
+                    
+                    ctx.fillStyle = '#333';
+                    ctx.fillRect(gen.x + 5, gen.y + gen.height + 5, gen.width - 10, 10);
+                    
+                    const progressGradient = ctx.createLinearGradient(
+                        gen.x + 5, gen.y + gen.height + 5,
+                        gen.x + 5 + progressWidth, gen.y + gen.height + 5
+                    );
+                    progressGradient.addColorStop(0, '#ff6b6b');
+                    progressGradient.addColorStop(1, '#ffd93d');
+                    
+                    ctx.fillStyle = progressGradient;
+                    ctx.fillRect(gen.x + 5, gen.y + gen.height + 5, progressWidth, 10);
+                }
+                
+                // 发电机图标
+                ctx.font = 'bold 30px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(gen.repaired ? '⚡' : '🔧', gen.x + gen.width/2, gen.y + gen.height/2 + 10);
+                
+                // 正在修理指示
+                if (gen.repairingEntity && !gen.repaired) {
+                    ctx.fillStyle = 'rgba(255, 255, 100, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(gen.x + gen.width/2, gen.y + gen.height/2, gen.width, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            
+            // 绘制道具
+            for (const item of items) {
+                if (item.pickedUp) continue;
+                
+                // 发光效果
+                const glow = ctx.createRadialGradient(
+                    item.x + item.width/2, item.y + item.height/2, 0,
+                    item.x + item.width/2, item.y + item.height/2, 40
+                );
+                glow.addColorStop(0, 'rgba(255, 255, 255, 0.2)');
+                glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = glow;
+                ctx.fillRect(item.x - 20, item.y - 20, item.width + 40, item.height + 40);
+                
+                // 道具背景
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.beginPath();
+                ctx.arc(item.x + item.width/2, item.y + item.height/2, item.width/2 + 3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 道具图标
+                ctx.font = '20px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(item.icon, item.x + item.width/2, item.y + item.height/2 + 6);
+            }
+            
+            // 绘制实体（玩家和AI）
+            for (const entity of entities) {
+                if (entity.health <= 0) continue;
+                
+                // 眩晕效果
+                if (entity.stunTime > 0) {
+                    ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(entity.x + entity.width/2, entity.y + entity.height/2, entity.width, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // 眩晕星星
+                    ctx.font = '16px Arial';
+                    const starAngle = performance.now() / 500;
+                    for (let i = 0; i < 3; i++) {
+                        const angle = starAngle + i * (Math.PI * 2 / 3);
+                        const sx = entity.x + entity.width/2 + Math.cos(angle) * 25;
+                        const sy = entity.y - 10 + Math.sin(angle) * 5;
+                        ctx.fillText('⭐', sx, sy);
+                    }
+                }
+                
+                // 角色身体
+                let bodyColor;
+                if (entity.type === 'butcher') {
+                    bodyColor = entity === localPlayer ? '#ff6b6b' : '#c92a2a';
+                } else {
+                    bodyColor = entity === localPlayer ? '#4ecdc4' : '#26a69a';
+                }
+                
+                // 身体发光
+                if (entity === localPlayer) {
+                    const bodyGlow = ctx.createRadialGradient(
+                        entity.x + entity.width/2, entity.y + entity.height/2, 0,
+                        entity.x + entity.width/2, entity.y + entity.height/2, entity.width
+                    );
+                    bodyGlow.addColorStop(0, entity.type === 'butcher' ? 'rgba(255, 107, 107, 0.3)' : 'rgba(78, 205, 196, 0.3)');
+                    bodyGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    ctx.fillStyle = bodyGlow;
+                    ctx.beginPath();
+                    ctx.arc(entity.x + entity.width/2, entity.y + entity.height/2, entity.width, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // 身体
+                ctx.fillStyle = bodyColor;
+                ctx.beginPath();
+                ctx.arc(entity.x + entity.width/2, entity.y + entity.height/2, entity.width/2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 身体边框
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                
+                // 方向指示器
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                const dirX = entity.x + entity.width/2 + Math.cos(entity.direction) * (entity.width/2 + 5);
+                const dirY = entity.y + entity.height/2 + Math.sin(entity.direction) * (entity.width/2 + 5);
+                ctx.arc(dirX, dirY, 6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 角色图标
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(entity.type === 'butcher' ? '👹' : '🏃', entity.x + entity.width/2, entity.y + entity.height/2 + 7);
+                
+                // 血条
+                const healthPercent = entity.health / entity.maxHealth;
+                const healthBarWidth = entity.width + 10;
+                const healthBarHeight = 8;
+                const healthBarX = entity.x - 5;
+                const healthBarY = entity.y - 15;
+                
+                // 血条背景
+                ctx.fillStyle = '#333';
+                ctx.fillRect(healthBarX, healthBarY, healthBarWidth, healthBarHeight);
+                
+                // 血条填充
+                const healthGradient = ctx.createLinearGradient(healthBarX, healthBarY, healthBarX + healthBarWidth * healthPercent, healthBarY);
+                if (healthPercent > 0.5) {
+                    healthGradient.addColorStop(0, '#4ecdc4');
+                    healthGradient.addColorStop(1, '#44a08d');
+                } else if (healthPercent > 0.25) {
+                    healthGradient.addColorStop(0, '#ffd93d');
+                    healthGradient.addColorStop(1, '#ff9a3d');
+                } else {
+                    healthGradient.addColorStop(0, '#ff6b6b');
+                    healthGradient.addColorStop(1, '#c92a2a');
+                }
+                
+                ctx.fillStyle = healthGradient;
+                ctx.fillRect(healthBarX, healthBarY, healthBarWidth * healthPercent, healthBarHeight);
+                
+                // 血条边框
+                ctx.strokeStyle = '#666';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(healthBarX, healthBarY, healthBarWidth, healthBarHeight);
+                
+                // AI标记
+                if (entity.isAI) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                    ctx.font = '10px Arial';
+                    ctx.fillText('AI', entity.x + entity.width/2, entity.y + entity.height + 15);
+                }
+            }
+            
+            // 绘制粒子
+            for (const p of particles) {
+                const alpha = p.life / p.maxLife;
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            
+            ctx.restore();
+        }
+        
+        // 渲染小地图
+        function renderMinimap() {
+            if (!minimapCtx) return;
+            
+            minimapCtx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            minimapCtx.fillRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+            
+            const scaleX = minimapCanvas.width / (MAP_WIDTH * TILE_SIZE);
+            const scaleY = minimapCanvas.height / (MAP_HEIGHT * TILE_SIZE);
+            const scale = Math.min(scaleX, scaleY);
+            
+            // 绘制墙壁
+            minimapCtx.fillStyle = '#555';
+            for (const obs of obstacles) {
+                minimapCtx.fillRect(
+                    obs.x * scale,
+                    obs.y * scale,
+                    obs.width * scale,
+                    obs.height * scale
+                );
+            }
+            
+            // 绘制发电机
+            for (const gen of generators) {
+                minimapCtx.fillStyle = gen.repaired ? '#4ecdc4' : '#ff6b6b';
+                minimapCtx.fillRect(
+                    gen.x * scale,
+                    gen.y * scale,
+                    gen.width * scale,
+                    gen.height * scale
+                );
+            }
+            
+            // 绘制出口门
+            for (const gate of exitGates) {
+                minimapCtx.fillStyle = gate.open ? '#44ff44' : '#aa4444';
+                minimapCtx.fillRect(
+                    gate.x * scale,
+                    gate.y * scale,
+                    gate.width * scale,
+                    gate.height * scale
+                );
+            }
+            
+            // 绘制实体
+            for (const entity of entities) {
+                if (entity.health <= 0) continue;
+                
+                if (entity === localPlayer) {
+                    // 本地玩家 - 大一点
+                    minimapCtx.fillStyle = entity.type === 'butcher' ? '#ff4444' : '#44ff44';
+                    minimapCtx.beginPath();
+                    minimapCtx.arc(
+                        (entity.x + entity.width/2) * scale,
+                        (entity.y + entity.height/2) * scale,
+                        5, 0, Math.PI * 2
+                    );
+                    minimapCtx.fill();
+                    
+                    // 视野圈
+                    minimapCtx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    minimapCtx.lineWidth = 1;
+                    minimapCtx.beginPath();
+                    minimapCtx.arc(
+                        (entity.x + entity.width/2) * scale,
+                        (entity.y + entity.height/2) * scale,
+                        20, 0, Math.PI * 2
+                    );
+                    minimapCtx.stroke();
+                } else {
+                    // AI玩家
+                    minimapCtx.fillStyle = entity.type === 'butcher' ? '#aa2222' : '#22aa22';
+                    minimapCtx.beginPath();
+                    minimapCtx.arc(
+                        (entity.x + entity.width/2) * scale,
+                        (entity.y + entity.height/2) * scale,
+                        3, 0, Math.PI * 2
+                    );
+                    minimapCtx.fill();
+                }
+            }
+        }
+        
+        // 更新UI
+        function updateUI() {
+            if (!localPlayer) return;
+            
+            // 更新角色名称
+            document.getElementById('playerName').textContent = 
+                localPlayer.type === 'butcher' ? '🔪 屠夫' : '🏃 幸存者';
+            
+            // 更新血条
+            const healthPercent = (localPlayer.health / localPlayer.maxHealth) * 100;
+            document.getElementById('healthFill').style.width = healthPercent + '%';
+            document.getElementById('healthText').textContent = 
+                `生命值: ${Math.ceil(localPlayer.health)}/${localPlayer.maxHealth}`;
+            
+            // 更新目标
+            if (localPlayer.type === 'butcher') {
+                const survivorsLeft = entities.filter(e => e.type === 'survivor' && e.health > 0).length;
+                document.getElementById('objectiveProgress').textContent = 
+                    `淘汰幸存者: ${stats.kills}/${3}`;
+            } else {
+                const repairedGens = generators.filter(g => g.repaired).length;
+                const gatesOpen = exitGates.some(g => g.open);
+                if (gatesOpen) {
+                    document.getElementById('objectiveProgress').textContent = 
+                        '🚪 出口门已开启！快逃！';
+                } else {
+                    document.getElementById('objectiveProgress').textContent = 
+                        `修理发电机: ${repairedGens}/3`;
+                }
+            }
+        }
+        
+        // 更新技能UI
+        function updateSkillUI() {
+            const now = performance.now();
+            
+            for (let i = 0; i < 2; i++) {
+                const skill = localPlayer.skills[i];
+                if (!skill) continue;
+                
+                const cooldownOverlay = document.getElementById(`skill${i+1}Cooldown`);
+                const skillSlot = document.getElementById(`skill${i+1}`);
+                
+                const timePassed = now - skillCooldowns[i];
+                const remaining = Math.max(0, skill.cooldown - timePassed);
+                
+                if (remaining > 0) {
+                    const remainingSeconds = Math.ceil(remaining / 1000);
+                    cooldownOverlay.style.display = 'flex';
+                    cooldownOverlay.textContent = remainingSeconds;
+                    
+                    const fillPercent = remaining / skill.cooldown;
+                    cooldownOverlay.style.height = (fillPercent * 100) + '%';
+                    
+                    skillSlot.classList.add('on-cooldown');
+                } else {
+                    cooldownOverlay.style.display = 'none';
+                    skillSlot.classList.remove('on-cooldown');
+                }
+            }
+        }
+        
+        // 显示提示
+        let hintTimeout;
+        function showHint(text) {
+            const hint = document.getElementById('hint');
+            hint.textContent = text;
+            hint.classList.remove('hidden');
+            
+            clearTimeout(hintTimeout);
+            hintTimeout = setTimeout(() => {
+                hint.classList.add('hidden');
+            }, 3000);
+        }
+        
+        // 结束游戏
+        function endGame(victory) {
+            gameState = 'ended';
+            
+            document.getElementById('gameUI').style.display = 'none';
+            document.getElementById('endScreen').style.display = 'flex';
+            
+            const endTitle = document.getElementById('endTitle');
+            endTitle.textContent = victory ? '🎉 胜利！' : '💀 失败';
+            endTitle.className = 'end-title ' + (victory ? 'victory' : 'defeat');
+            
+            // 更新统计
+            const minutes = Math.floor(gameTime / 60);
+            const seconds = Math.floor(gameTime % 60);
+            document.getElementById('statTime').textContent = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            document.getElementById('statKills').textContent = stats.kills;
+            document.getElementById('statItems').textContent = stats.itemsCollected;
+        }
+        
+        // 重新开始游戏
+        function restartGame() {
+            document.getElementById('endScreen').style.display = 'none';
+            document.getElementById('menuScreen').style.display = 'flex';
+            
+            gameState = 'menu';
+            selectedRole = 'butcher';
+            selectRole('butcher');
+        }
+        
+        // 初始化
+        window.onload = function() {
+            init();
+        };
+    </script>
+</body>
+</html>
