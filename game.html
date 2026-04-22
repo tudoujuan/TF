@@ -744,7 +744,11 @@
                         speed: SURVIVOR_SPEED,
                         direction: Math.random() * Math.PI * 2,
                         lastAttack: 0,
-                        skills: [],
+                        skills: [
+                            { name: '闪光弹', cooldown: 6000, icon: '💫' },
+                            { name: '加速', cooldown: 10000, icon: '🚀' }
+                        ],
+                        skillCooldowns: [0, 0],
                         inventory: [],
                         isAI: true,
                         aiState: 'wander',
@@ -775,6 +779,7 @@
                         { name: '冲锋', cooldown: 5000, icon: '⚡' },
                         { name: '地裂斩', cooldown: 8000, icon: '💥' }
                     ],
+                    skillCooldowns: [0, 0],
                     inventory: [],
                     isAI: true,
                     aiState: 'patrol',
@@ -801,7 +806,11 @@
                         speed: SURVIVOR_SPEED,
                         direction: Math.random() * Math.PI * 2,
                         lastAttack: 0,
-                        skills: [],
+                        skills: [
+                            { name: '闪光弹', cooldown: 6000, icon: '💫' },
+                            { name: '加速', cooldown: 10000, icon: '🚀' }
+                        ],
+                        skillCooldowns: [0, 0],
                         inventory: [],
                         isAI: true,
                         aiState: 'wander',
@@ -1404,6 +1413,8 @@
         function updateButcherAI(ai, dt) {
             ai.aiTimer -= dt * 1000;
             
+            const now = performance.now();
+            
             // 寻找最近的幸存者
             let nearestSurvivor = null;
             let nearestDist = Infinity;
@@ -1422,6 +1433,15 @@
                 }
             }
             
+            // 计算近距离幸存者数量（用于地裂斩）
+            const nearbySurvivors = survivors.filter(s => {
+                const dist = Math.hypot(
+                    (s.x + s.width/2) - (ai.x + ai.width/2),
+                    (s.y + s.height/2) - (ai.y + ai.height/2)
+                );
+                return dist < 150;
+            });
+            
             if (nearestSurvivor && nearestDist < 400) {
                 // 追击
                 ai.aiState = 'chase';
@@ -1430,6 +1450,46 @@
                 const angle = Math.atan2(dy, dx);
                 
                 ai.direction = angle;
+                
+                // ============== 智能技能使用 ==============
+                
+                // 1. 冲锋：当敌人在100-300像素范围内（不在普通攻击范围内），并且冷却好
+                const chargeCooldown = ai.skills[0] ? ai.skills[0].cooldown : 5000;
+                if (now - ai.skillCooldowns[0] > chargeCooldown && 
+                    nearestDist > ATTACK_RANGE && nearestDist < 300) {
+                    
+                    // 检查路径是否相对畅通（没有障碍物阻挡视线）
+                    const pathClear = checkPathClear(
+                        ai.x + ai.width/2, ai.y + ai.height/2,
+                        nearestSurvivor.x + nearestSurvivor.width/2, 
+                        nearestSurvivor.y + nearestSurvivor.height/2
+                    );
+                    
+                    if (pathClear) {
+                        // 使用冲锋
+                        performAICharge(ai, nearestSurvivor);
+                        ai.skillCooldowns[0] = now;
+                    }
+                }
+                
+                // 2. 地裂斩：当有多个敌人在近距离，或者敌人在攻击范围内但血量低
+                const slamCooldown = ai.skills[1] ? ai.skills[1].cooldown : 8000;
+                if (now - ai.skillCooldowns[1] > slamCooldown && nearbySurvivors.length >= 1) {
+                    // 优先在以下情况使用地裂斩：
+                    // a) 有2个或更多幸存者在附近
+                    // b) 或者1个幸存者在攻击范围内且血量较低
+                    const shouldUseSlam = (nearbySurvivors.length >= 2) ||
+                        (nearbySurvivors.length === 1 && nearestDist < ATTACK_RANGE && 
+                         nearestSurvivor.health < nearestSurvivor.maxHealth * 0.6);
+                    
+                    if (shouldUseSlam) {
+                        // 使用地裂斩
+                        performAIGroundSlam(ai);
+                        ai.skillCooldowns[1] = now;
+                    }
+                }
+                
+                // ============================================
                 
                 const newX = ai.x + Math.cos(angle) * ai.speed;
                 const newY = ai.y + Math.sin(angle) * ai.speed;
@@ -1441,15 +1501,9 @@
                     ai.y = newY;
                 }
                 
-                // 攻击
-                const now = performance.now();
+                // 普通攻击
                 if (nearestDist < ATTACK_RANGE && now - ai.lastAttack > ATTACK_COOLDOWN) {
-                    // AI攻击
-                    const enemies = entities.filter(e => 
-                        e.type !== ai.type && e.health > 0
-                    );
-                    
-                    for (const enemy of enemies) {
+                    for (const enemy of nearbySurvivors) {
                         const dist = Math.hypot(
                             (enemy.x + enemy.width/2) - (ai.x + ai.width/2),
                             (enemy.y + enemy.height/2) - (ai.y + ai.height/2)
@@ -1458,7 +1512,6 @@
                         if (dist < ATTACK_RANGE) {
                             dealDamage(enemy, 20);
                             
-                            // 击退
                             const toEnemy = Math.atan2(
                                 (enemy.y + enemy.height/2) - (ai.y + ai.height/2),
                                 (enemy.x + enemy.width/2) - (ai.x + ai.width/2)
@@ -1476,7 +1529,6 @@
                     ai.lastAttack = now;
                 }
             } else {
-                // 巡逻
                 ai.aiState = 'patrol';
                 
                 if (ai.aiTimer <= 0) {
@@ -1501,20 +1553,175 @@
             }
         }
         
+        // 检查路径是否畅通（用于AI决定是否使用冲锋）
+        function checkPathClear(x1, y1, x2, y2) {
+            const steps = 10;
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const x = x1 + (x2 - x1) * t;
+                const y = y1 + (y2 - y1) * t;
+                
+                if (isCollidingWithObstacles(x - PLAYER_SIZE/4, y - PLAYER_SIZE/4, 
+                                            PLAYER_SIZE/2, PLAYER_SIZE/2)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        
+        // AI使用冲锋
+        function performAICharge(ai, target) {
+            const angle = Math.atan2(
+                (target.y + target.height/2) - (ai.y + ai.height/2),
+                (target.x + target.width/2) - (ai.x + ai.width/2)
+            );
+            
+            ai.direction = angle;
+            const chargeDistance = 200;
+            const steps = 20;
+            
+            for (let i = 0; i < steps; i++) {
+                setTimeout(() => {
+                    const newX = ai.x + Math.cos(angle) * (chargeDistance / steps);
+                    const newY = ai.y + Math.sin(angle) * (chargeDistance / steps);
+                    
+                    if (!isCollidingWithObstacles(newX, newY, ai.width, ai.height)) {
+                        ai.x = newX;
+                        ai.y = newY;
+                        
+                        const enemies = entities.filter(e => 
+                            e.type !== ai.type && e.health > 0
+                        );
+                        
+                        for (const enemy of enemies) {
+                            if (rectCollision(
+                                ai.x, ai.y, ai.width, ai.height,
+                                enemy.x, enemy.y, enemy.width, enemy.height
+                            )) {
+                                dealDamage(enemy, 35);
+                                break;
+                            }
+                        }
+                    }
+                    
+                    createChargeParticles(ai.x + ai.width/2, ai.y + ai.height/2);
+                }, i * 20);
+            }
+        }
+        
+        // AI使用地裂斩
+        function performAIGroundSlam(ai) {
+            const centerX = ai.x + ai.width/2;
+            const centerY = ai.y + ai.height/2;
+            const range = 150;
+            
+            createGroundSlamParticles(centerX, centerY);
+            
+            const enemies = entities.filter(e => 
+                e.type !== ai.type && e.health > 0
+            );
+            
+            for (const enemy of enemies) {
+                const dist = Math.hypot(
+                    (enemy.x + enemy.width/2) - centerX,
+                    (enemy.y + enemy.height/2) - centerY
+                );
+                
+                if (dist < range) {
+                    dealDamage(enemy, 40);
+                    enemy.stunTime = 2000;
+                }
+            }
+        }
+        
+        // AI使用闪光弹（幸存者）
+        function performAIFlashbang(ai) {
+            const centerX = ai.x + ai.width/2;
+            const centerY = ai.y + ai.height/2;
+            const range = 180;
+            
+            createFlashbangParticles(centerX, centerY);
+            
+            // 眩晕范围内的屠夫
+            const butchers = entities.filter(e => e.type === 'butcher' && e.health > 0);
+            
+            for (const butcher of butchers) {
+                const dist = Math.hypot(
+                    (butcher.x + butcher.width/2) - centerX,
+                    (butcher.y + butcher.height/2) - centerY
+                );
+                
+                if (dist < range) {
+                    butcher.stunTime = 3000;
+                }
+            }
+        }
+        
+        // AI使用加速（幸存者）
+        function performAISpeedBoost(ai) {
+            ai.speedBoost = 5000;
+            ai.speed = SURVIVOR_SPEED * 1.8;
+        }
+        
         // 更新幸存者AI
         function updateSurvivorAI(ai, dt) {
             ai.aiTimer -= dt * 1000;
             
+            const now = performance.now();
+            
             // 检查屠夫位置
             const butcher = entities.find(e => e.type === 'butcher' && e.health > 0);
             let butcherDist = Infinity;
+            let butcherStunned = false;
             
             if (butcher) {
                 butcherDist = Math.hypot(
                     (butcher.x + butcher.width/2) - (ai.x + ai.width/2),
                     (butcher.y + butcher.height/2) - (ai.y + ai.height/2)
                 );
+                butcherStunned = butcher.stunTime > 0;
             }
+            
+            // ============== 智能技能使用 ==============
+            
+            // 1. 闪光弹：当屠夫非常近（< 120像素）且屠夫没有被眩晕时使用
+            const flashCooldown = ai.skills[0] ? ai.skills[0].cooldown : 6000;
+            if (now - ai.skillCooldowns[0] > flashCooldown && 
+                butcherDist < 120 && 
+                butcherDist > 0 &&
+                !butcherStunned) {
+                
+                // 当自身血量较低时优先使用
+                const healthPercent = ai.health / ai.maxHealth;
+                const shouldUseFlash = (healthPercent < 0.7) || (butcherDist < 80);
+                
+                if (shouldUseFlash) {
+                    performAIFlashbang(ai);
+                    ai.skillCooldowns[0] = now;
+                }
+            }
+            
+            // 2. 加速：当屠夫在中距离（100-350像素）追击时使用
+            const speedCooldown = ai.skills[1] ? ai.skills[1].cooldown : 10000;
+            if (now - ai.skillCooldowns[1] > speedCooldown && 
+                butcherDist >= 100 && 
+                butcherDist < 350 &&
+                !ai.speedBoost) {
+                
+                // 当以下情况时优先使用加速：
+                // a) 正在逃离屠夫
+                // b) 自身血量较低
+                const healthPercent = ai.health / ai.maxHealth;
+                const shouldUseSpeed = (butcherDist < 250 && healthPercent < 0.8) || 
+                                      (butcherDist < 180);
+                
+                if (shouldUseSpeed) {
+                    performAISpeedBoost(ai);
+                    ai.skillCooldowns[1] = now;
+                }
+            }
+            
+            // ============================================
             
             if (butcherDist < 250) {
                 // 逃离屠夫
@@ -1542,7 +1749,64 @@
                     const availableGens = generators.filter(g => !g.repaired && !g.repairingEntity);
                     const availableItems = items.filter(i => !i.pickedUp);
                     
-                    if (Math.random() > 0.3 && availableGens.length > 0) {
+                    // 智能选择：优先选择医疗包如果血量低
+                    const healthPercent = ai.health / ai.maxHealth;
+                    if (healthPercent < 0.5 && availableItems.length > 0) {
+                        // 血量低时优先寻找医疗包
+                        let nearestItem = null;
+                        let nearestDist = Infinity;
+                        
+                        for (const item of availableItems) {
+                            if (item.effect === 'heal') {  // 优先医疗包
+                                const dist = Math.hypot(item.x - ai.x, item.y - ai.y);
+                                if (dist < nearestDist) {
+                                    nearestDist = dist;
+                                    nearestItem = item;
+                                }
+                            }
+                        }
+                        
+                        if (nearestItem) {
+                            ai.aiTarget = nearestItem;
+                            ai.aiState = 'collect';
+                        } else if (Math.random() > 0.3 && availableGens.length > 0) {
+                            // 选择最近的发电机
+                            let nearestGen = null;
+                            let nearestDist = Infinity;
+                            
+                            for (const gen of availableGens) {
+                                const dist = Math.hypot(
+                                    (gen.x + gen.width/2) - (ai.x + ai.width/2),
+                                    (gen.y + gen.height/2) - (ai.y + ai.height/2)
+                                );
+                                
+                                if (dist < nearestDist) {
+                                    nearestDist = dist;
+                                    nearestGen = gen;
+                                }
+                            }
+                            
+                            ai.aiTarget = nearestGen;
+                            ai.aiState = 'repair';
+                        } else if (availableItems.length > 0) {
+                            // 选择道具
+                            let nearestItem = null;
+                            let nearestDist = Infinity;
+                            
+                            for (const item of availableItems) {
+                                const dist = Math.hypot(item.x - ai.x, item.y - ai.y);
+                                if (dist < nearestDist) {
+                                    nearestDist = dist;
+                                    nearestItem = item;
+                                }
+                            }
+                            
+                            ai.aiTarget = nearestItem;
+                            ai.aiState = 'collect';
+                        } else {
+                            ai.aiState = 'wander';
+                        }
+                    } else if (Math.random() > 0.3 && availableGens.length > 0) {
                         // 选择最近的发电机
                         let nearestGen = null;
                         let nearestDist = Infinity;
@@ -1567,11 +1831,7 @@
                         let nearestDist = Infinity;
                         
                         for (const item of availableItems) {
-                            const dist = Math.hypot(
-                                item.x - ai.x,
-                                item.y - ai.y
-                            );
-                            
+                            const dist = Math.hypot(item.x - ai.x, item.y - ai.y);
                             if (dist < nearestDist) {
                                 nearestDist = dist;
                                 nearestItem = item;
