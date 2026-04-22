@@ -1185,11 +1185,7 @@
         
         // 屠夫技能：冲锋
         function performCharge() {
-            const worldMouseX = mouseX + camera.x;
-            const worldMouseY = mouseY + camera.y;
-            const dx = worldMouseX - (localPlayer.x + localPlayer.width/2);
-            const dy = worldMouseY - (localPlayer.y + localPlayer.height/2);
-            const angle = Math.atan2(dy, dx);
+            const angle = localPlayer.direction;
             
             // 快速移动
             const chargeDistance = 200;
