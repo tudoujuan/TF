@@ -2178,25 +2178,67 @@
             }
             
             // 绘制发电机
+            const hasMap = localPlayer.type === 'butcher' || 
+                           localPlayer.inventory.some(item => item.effect === 'reveal');
+            
             for (const gen of generators) {
-                minimapCtx.fillStyle = gen.repaired ? '#4ecdc4' : '#ff6b6b';
-                minimapCtx.fillRect(
-                    gen.x * scale,
-                    gen.y * scale,
-                    gen.width * scale,
-                    gen.height * scale
-                );
+                if (hasMap) {
+                    // 有地图或屠夫：显示所有发电机
+                    minimapCtx.fillStyle = gen.repaired ? '#4ecdc4' : '#ff6b6b';
+                    minimapCtx.fillRect(
+                        gen.x * scale,
+                        gen.y * scale,
+                        gen.width * scale,
+                        gen.height * scale
+                    );
+                } else {
+                    // 幸存者且没有地图：只显示近处的发电机
+                    const dist = Math.hypot(
+                        (gen.x + gen.width/2) - (localPlayer.x + localPlayer.width/2),
+                        (gen.y + gen.height/2) - (localPlayer.y + localPlayer.height/2)
+                    );
+                    
+                    // 只显示视野范围内（200像素内）的发电机
+                    if (dist < 200) {
+                        minimapCtx.fillStyle = gen.repaired ? '#4ecdc4' : '#ff6b6b';
+                        minimapCtx.fillRect(
+                            gen.x * scale,
+                            gen.y * scale,
+                            gen.width * scale,
+                            gen.height * scale
+                        );
+                    }
+                }
             }
             
             // 绘制出口门
             for (const gate of exitGates) {
-                minimapCtx.fillStyle = gate.open ? '#44ff44' : '#aa4444';
-                minimapCtx.fillRect(
-                    gate.x * scale,
-                    gate.y * scale,
-                    gate.width * scale,
-                    gate.height * scale
-                );
+                if (hasMap) {
+                    // 有地图或屠夫：显示所有出口门
+                    minimapCtx.fillStyle = gate.open ? '#44ff44' : '#aa4444';
+                    minimapCtx.fillRect(
+                        gate.x * scale,
+                        gate.y * scale,
+                        gate.width * scale,
+                        gate.height * scale
+                    );
+                } else {
+                    // 幸存者且没有地图：只显示近处的出口门
+                    const dist = Math.hypot(
+                        (gate.x + gate.width/2) - (localPlayer.x + localPlayer.width/2),
+                        (gate.y + gate.height/2) - (localPlayer.y + localPlayer.height/2)
+                    );
+                    
+                    if (dist < 200) {
+                        minimapCtx.fillStyle = gate.open ? '#44ff44' : '#aa4444';
+                        minimapCtx.fillRect(
+                            gate.x * scale,
+                            gate.y * scale,
+                            gate.width * scale,
+                            gate.height * scale
+                        );
+                    }
+                }
             }
             
             // 绘制实体
